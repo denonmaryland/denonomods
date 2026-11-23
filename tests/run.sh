@@ -142,7 +142,7 @@ fixture() { # id, extra jq
 }
 fixture good '{install: ["./install.sh"]}'
 fixture broken '{install: ["false", "touch \"$HOME/should-not-exist\""]}'
-fixture stdin '{install: ["if read -r -t 1 line; then echo \"STOLE:$line\"; fi", "true"]}'
+fixture stdin '{install: ["if read -r -t 1 line; then echo \"STOLE:$line\"; fi", "mkdir -p \"$HOME/.config/stdin\""]}'
 export DM_MODS="$mods"
 expect_ok "fixture mods pass check" dm check
 expect_ok "install runs the mod's own installer" dm install good --yes
@@ -152,7 +152,16 @@ out="$(dm remove good --yes)" && bad "remove without an uninstaller refuses" "$o
 expect_fail "a failing step fails the install" dm install broken --yes
 [[ ! -e "$HOME/should-not-exist" ]] && ok "...and stops before the next step" || bad "...and stops before the next step"
 out="$(dm install stdin --yes)"
-! contains "$out" "STOLE:true" && ok "steps don't read the step list as input" || bad "steps don't read the step list as input" "$out"
+! contains "$out" "STOLE:mkdir" && ok "steps don't read the step list as input" || bad "steps don't read the step list as input" "$out"
+# An installer that asks "Continue?" and is told no exits 0 without installing (Pebble Shell's does).
+mkdir -p "$sandbox/fixtures/declined"
+printf '#!/usr/bin/env bash\necho "Nothing changed."\nexit 0\n' >"$sandbox/fixtures/declined/install.sh"
+chmod +x "$sandbox/fixtures/declined/install.sh"
+fixture declined '{install: ["./install.sh"]}'
+out="$(dm install declined --yes)" && bad "an installer that installs nothing isn't a finished install" "$out" || ok "an installer that installs nothing isn't a finished install"
+contains "$out" "wasn't installed" && ok "...and says so" || bad "...and says so" "$out"
+! contains "$(dm status)" "declined" && ok "...and isn't recorded" || bad "...and isn't recorded" "$(dm status)"
+contains "$(dm list)" "○ declined" && ok "...and list shows it as not installed" || bad "...and list shows it as not installed" "$(dm list)"
 
 echo "shell functions"
 [[ ! -e "$HOME/decoy.log" ]] && ok "exported omarchy/git functions are never called" || bad "exported omarchy/git functions are never called" "$(cat "$HOME/decoy.log")"

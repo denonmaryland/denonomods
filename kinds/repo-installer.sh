@@ -51,6 +51,12 @@ kind_install() {
   has_steps "$id" install || die "$id has no install steps"
   fetch "$id"
   run_steps "$id" install
+  # An installer can finish cleanly without installing: Pebble Shell's asks "Continue?"
+  # and exits 0 on no. Only record what is really there.
+  if ! kind_detect "$id"; then
+    warn "$id wasn't installed: its installer finished without installing it (did you answer no?). Nothing recorded."
+    return 1
+  fi
   state_set "$id" repo-installer repo "$(checkout_of "$id")" ""
   say "${c_ok}Installed${c_off} $id"
   local after; after="$(mod_get "$id" .afterInstall)"
